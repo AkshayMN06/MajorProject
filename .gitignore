@@ -1,0 +1,33 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Prisma local database
+server/prisma/*.db
+server/prisma/*.db-*
+server/prisma/*.db.*
+*.tsbuildinfo
+
+# Temporary/generated Prisma files
+server/node_modules/
+
+# Claude/local AI files
+.claude/
+
+# Build files
+dist/
+build/
+
+# One-off local data-seeding scripts containing real personal data (names/emails) —
+# never meant to be committed or pushed.
+server/prisma/seedClassDemo.ts
+server/prisma/seedClassDemoQuiz.ts
+server/prisma/generateStudentReportPdf.ts
+server/student-report.pdf
+
+# Uploaded module learning materials (private, per-environment)
+server/storage/
+
+# Vercel CLI project links
+.vercel
