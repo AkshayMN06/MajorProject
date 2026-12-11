@@ -34,7 +34,14 @@ export const createModuleSchema = z.object({
 });
 
 export const updateModuleSchema = z.object({
-  body: z.object(moduleFields),
+  body: z.object({
+    ...moduleFields,
+    lessons: z.array(z.object({
+      id: z.string().min(1),
+      title: required('Lesson title', 200),
+      content: required('Lesson content', 200_000),
+    })).min(1).max(100).optional(),
+  }),
   ...noQuery,
 });
 

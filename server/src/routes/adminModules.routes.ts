@@ -16,9 +16,8 @@ import {
 
 // Teacher/Admin Module Management — /api/admin/modules.
 // Any teacher or admin may view every module (including drafts). Changes
-// are limited to AUTHORED modules: teachers manage their own, admins manage
-// all (including modules whose author account was deleted). BUILTIN
-// curriculum is read-only here; it is maintained in prisma/moduleData.ts.
+// let teachers manage built-in curriculum and their own authored modules; admins manage all.
+// Built-in lessons are updated in place to preserve learner progress.
 //
 // Lifecycle invariants (no edits after archive, published modules always
 // have learning material, unique active titles) hold under concurrent
@@ -69,7 +68,7 @@ type ModuleRow = Prisma.ModuleGetPayload<{ include: typeof moduleInclude }>;
 export const titleKey = (title: string) => title.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 const canManage = (user: User, mod: { origin: string; createdById: string | null }) =>
-  mod.origin === 'AUTHORED' && (user.role === 'ADMIN' || (mod.createdById !== null && mod.createdById === user.id));
+  user.role === 'ADMIN' || (user.role === 'TEACHER' && (mod.origin === 'BUILTIN' || (mod.createdById !== null && mod.createdById === user.id)));
 
 async function learnerCounts(moduleIds: string[]): Promise<Map<string, number>> {
   const rows = await prisma.lessonProgress.findMany({
@@ -114,7 +113,6 @@ async function loadModule(db: Db, id: string): Promise<ModuleRow> {
 }
 
 function assertManageable(user: User, mod: ModuleRow) {
-  if (mod.origin === 'BUILTIN') throw new HttpError(403, 'Predefined modules are part of the built-in curriculum and cannot be changed here.');
   if (!canManage(user, mod)) throw new HttpError(403, 'You can only manage modules you created.');
   if (mod.status === STATUS.ARCHIVED) throw new HttpError(409, 'This module is archived and can no longer be changed.');
 }
@@ -128,7 +126,7 @@ function assertManageable(user: User, mod: ModuleRow) {
  */
 function withModuleLock<T>(user: User, id: string, change: (db: Db, mod: ModuleRow) => Promise<T>): Promise<T> {
   return prisma.$transaction(async (db) => {
-    await db.module.updateMany({ where: { id, status: { not: STATUS.ARCHIVED }, origin: 'AUTHORED' }, data: { updatedAt: new Date() } });
+    await db.module.updateMany({ where: { id, status: { not: STATUS.ARCHIVED } }, data: { updatedAt: new Date() } });
     const mod = await loadModule(db, id);
     assertManageable(user, mod);
     return change(db, mod);
@@ -178,6 +176,7 @@ async function detail(id: string, user: User) {
     tags: (mod.tags as string[] | null) ?? [],
     referenceMaterials: mod.referenceMaterials,
     files,
+    lessons: mod.lessons,
   };
 }
 
@@ -245,6 +244,17 @@ router.put('/:id', validate(updateModuleSchema), async (req: AuthRequest, res: R
   try {
     const input = updateModuleSchema.shape.body.parse(req.body);
     await withModuleLock(req.user, String(req.params.id), async (db, mod) => {
+      if (mod.origin === 'BUILTIN') {
+        const lessons = input.lessons;
+        if (!lessons || lessons.length !== mod.lessons.length || new Set(lessons.map((l) => l.id)).size !== lessons.length || lessons.some((l) => !mod.lessons.some((existing) => existing.id === l.id))) {
+          throw new HttpError(400, 'Include every existing lesson exactly once when editing a built-in module.');
+        }
+        await db.module.update({ where: { id: mod.id }, data: moduleData(input) });
+        for (const lesson of lessons) {
+          await db.lesson.update({ where: { id: lesson.id }, data: { title: lesson.title, content: lesson.content } });
+        }
+        return;
+      }
       if (mod.status === STATUS.PUBLISHED) {
         const problems = await publishProblems(db, mod.id, input.learningObjectives, input.content);
         if (problems.length) throw new HttpError(400, 'A published module must keep its learning material. Unpublish it first to clear the content.', problems);
@@ -264,7 +274,7 @@ router.put('/:id', validate(updateModuleSchema), async (req: AuthRequest, res: R
 router.patch('/:id/publish', async (req: AuthRequest, res: Response) => {
   try {
     await withModuleLock(req.user, String(req.params.id), async (db, mod) => {
-      const problems = await publishProblems(db, mod.id, mod.learningObjectives, contentOf(mod));
+      const problems = await publishProblems(db, mod.id, mod.learningObjectives, mod.origin === 'BUILTIN' ? mod.lessons.map((l) => l.content ?? '').join('\n') : contentOf(mod));
       if (problems.length) throw new HttpError(400, 'This module isn\'t ready to publish.', problems);
       await db.module.update({ where: { id: mod.id }, data: { status: STATUS.PUBLISHED, publishedAt: new Date() } });
     });
@@ -471,7 +481,7 @@ router.delete('/:id/files/:fileId', async (req: AuthRequest, res: Response) => {
     const removed = await withModuleLock(req.user, String(req.params.id), async (db, mod) => {
       const file = await db.moduleFile.findFirst({ where: { id: String(req.params.fileId), moduleId: mod.id } });
       if (!file) throw new HttpError(404, 'File not found');
-      if (mod.status === STATUS.PUBLISHED && (await publishProblems(db, mod.id, mod.learningObjectives, contentOf(mod), file.id)).length) {
+      if (mod.status === STATUS.PUBLISHED && (await publishProblems(db, mod.id, mod.learningObjectives, mod.origin === 'BUILTIN' ? mod.lessons.map((l) => l.content ?? '').join('\n') : contentOf(mod), file.id)).length) {
         throw new HttpError(400, 'This is the module\'s only learning material. Add content or another file first, or unpublish the module.');
       }
       await db.moduleFile.delete({ where: { id: file.id } });
