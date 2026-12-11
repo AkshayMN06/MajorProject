@@ -123,7 +123,7 @@ const FILTERS: Array<'ALL' | ModuleStatus> = ['ALL', 'PUBLISHED', 'DRAFT', 'ARCH
 const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void; onFlash: (m: string) => void }> = ({ onCreate, onEdit, onFlash }) => {
   const [modules, setModules] = useState<ManagedModule[] | null>(null);
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
-  const [filter, setFilter] = useState<'ALL' | ModuleStatus>('ALL');
+  const [filter, setFilter] = useState<'ALL' | ModuleStatus>('PUBLISHED');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<ManagedModule | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -151,7 +151,7 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
     }
   };
 
-  const shown = (modules ?? []).filter((m) => filter === 'ALL' || m.status === filter);
+  const shown = (modules ?? []).filter((m) => filter === 'ALL' ? m.status !== 'ARCHIVED' : m.status === filter);
 
   return (
     <>
@@ -172,7 +172,7 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
           <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${filter === f ? 'bg-indigo-600/90 border-indigo-500 text-white' : 'bg-white/5 border-cyber-border text-gray-400 hover:text-white'}`}>
             {f === 'ALL' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase()}
-            {modules && <span className="ml-1.5 opacity-70">{f === 'ALL' ? modules.length : modules.filter((m) => m.status === f).length}</span>}
+            {modules && <span className="ml-1.5 opacity-70">{f === 'ALL' ? modules.filter((m) => m.status !== 'ARCHIVED').length : modules.filter((m) => m.status === f).length}</span>}
           </button>
         ))}
       </div>
