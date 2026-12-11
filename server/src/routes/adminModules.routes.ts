@@ -16,7 +16,7 @@ import {
 
 // Teacher/Admin Module Management — /api/admin/modules.
 // Any teacher or admin may view every module (including drafts). Changes
-// let teachers manage their own AUTHORED modules and admins manage all modules.
+// let teachers manage built-in curriculum and their own authored modules; admins manage all.
 // Built-in lessons are updated in place to preserve learner progress.
 //
 // Lifecycle invariants (no edits after archive, published modules always
@@ -68,7 +68,7 @@ type ModuleRow = Prisma.ModuleGetPayload<{ include: typeof moduleInclude }>;
 export const titleKey = (title: string) => title.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 const canManage = (user: User, mod: { origin: string; createdById: string | null }) =>
-  user.role === 'ADMIN' || (mod.origin === 'AUTHORED' && mod.createdById !== null && mod.createdById === user.id);
+  user.role === 'ADMIN' || (user.role === 'TEACHER' && (mod.origin === 'BUILTIN' || (mod.createdById !== null && mod.createdById === user.id)));
 
 async function learnerCounts(moduleIds: string[]): Promise<Map<string, number>> {
   const rows = await prisma.lessonProgress.findMany({

@@ -185,8 +185,8 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
           <table className="w-full text-sm">
             <thead className="text-xs uppercase tracking-wider text-gray-500 border-b border-cyber-border">
               <tr>
-                {['Module', 'Category', 'Difficulty', 'Created by', 'Created', 'Status', 'Files', 'Learners', 'Actions'].map((h) => (
-                  <th key={h} scope="col" className={`px-4 py-3 font-semibold ${h === 'Actions' ? 'text-right' : 'text-left'}`}>{h}</th>
+                {['Module', 'Category', 'Difficulty', 'Created by', 'Created', 'Status', 'Files', 'Learners'].map((h) => (
+                  <th key={h} scope="col" className="px-4 py-3 font-semibold text-left">{h}</th>
                 ))}
               </tr>
             </thead>
@@ -196,16 +196,7 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
                   <td className="px-4 py-3 max-w-[16rem]">
                     <p className="font-semibold text-white truncate" title={m.name}>{m.name}</p>
                     {m.isPredefined && <p className="text-[11px] text-gray-500">Built-in curriculum</p>}
-                  </td>
-                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{m.category}</td>
-                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{DIFFICULTY_LABEL[m.difficulty] ?? m.difficulty}</td>
-                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{m.createdBy?.name ?? 'System'}</td>
-                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">{dateText(m.createdAt)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={m.status} /></td>
-                  <td className="px-4 py-3 text-gray-300">{m.fileCount}</td>
-                  <td className="px-4 py-3 text-gray-300" title="Students who have completed at least one lesson">{m.learnerCount}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex items-center flex-wrap gap-1 mt-2">
                       <IconButton label={`View ${m.name}`} onClick={() => setViewing(m.id)}><Eye size={15} /></IconButton>
                       {m.canManage && m.status !== 'ARCHIVED' && (
                         <>
@@ -218,10 +209,18 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
                       )}
                     </div>
                   </td>
+                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{m.category}</td>
+                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{DIFFICULTY_LABEL[m.difficulty] ?? m.difficulty}</td>
+                  <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{m.createdBy?.name ?? 'System'}</td>
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">{dateText(m.createdAt)}</td>
+                  <td className="px-4 py-3"><StatusBadge status={m.status} /></td>
+                  <td className="px-4 py-3 text-gray-300">{m.fileCount}</td>
+                  <td className="px-4 py-3 text-gray-300" title="Students who have completed at least one lesson">{m.learnerCount}</td>
+
                 </tr>
               ))}
               {shown.length === 0 && (
-                <tr><td colSpan={9} className="px-4 py-12 text-center text-gray-500">No modules here yet.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-gray-500">No modules here yet.</td></tr>
               )}
             </tbody>
           </table>
