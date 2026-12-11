@@ -65,24 +65,23 @@ const Notice: React.FC<{ kind: 'error' | 'ok'; message: string; details?: string
 
 interface FormState {
   title: string; description: string; category: string; difficulty: ModuleFormInput['difficulty'];
-  learningObjectives: string; content: string; thumbnailUrl: string; estimatedTime: string; tags: string; referenceMaterials: string;
+  learningObjectives: string; content: string; estimatedTime: string; tags: string; referenceMaterials: string;
 }
 
 const emptyForm: FormState = {
   title: '', description: '', category: '', difficulty: 'Beginner', learningObjectives: '', content: '',
-  thumbnailUrl: '', estimatedTime: '', tags: '', referenceMaterials: '',
+  estimatedTime: '', tags: '', referenceMaterials: '',
 };
 
 const formFrom = (m: ManagedModuleDetail): FormState => ({
   title: m.name, description: m.description, category: m.category, difficulty: DIFFICULTY_LABEL[m.difficulty] ?? 'Intermediate',
-  learningObjectives: m.learningObjectives ?? '', content: m.content ?? '', thumbnailUrl: m.thumbnailUrl ?? '',
+  learningObjectives: m.learningObjectives ?? '', content: m.content ?? '',
   estimatedTime: String(m.duration ?? ''), tags: m.tags.join(', '), referenceMaterials: m.referenceMaterials ?? '',
 });
 
 const toInput = (f: FormState): ModuleFormInput => ({
   title: f.title, description: f.description, category: f.category, difficulty: f.difficulty,
   learningObjectives: f.learningObjectives, content: f.content,
-  ...(f.thumbnailUrl.trim() ? { thumbnailUrl: f.thumbnailUrl.trim() } : {}),
   ...(f.estimatedTime.trim() ? { estimatedTime: Number(f.estimatedTime) } : {}),
   tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
   ...(f.referenceMaterials.trim() ? { referenceMaterials: f.referenceMaterials } : {}),
@@ -525,7 +524,6 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
             <Field label="Estimated learning time (minutes)"><input type="number" min={1} max={1000} value={form.estimatedTime} onChange={set('estimatedTime')} className={inputClass} /></Field>
             <Field label="Tags" hint="Comma-separated."><input value={form.tags} onChange={set('tags')} className={inputClass} /></Field>
           </div>
-          <Field label="Thumbnail image URL" hint="Optional https:// link to an image."><input value={form.thumbnailUrl} onChange={set('thumbnailUrl')} className={inputClass} placeholder="https://" /></Field>
           <Field label="Reference materials" hint="Optional links or citations."><textarea value={form.referenceMaterials} onChange={set('referenceMaterials')} rows={3} className={inputClass} /></Field>
 
           <div className="flex flex-wrap gap-3 pt-2 border-t border-cyber-border">
