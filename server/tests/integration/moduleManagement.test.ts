@@ -246,10 +246,10 @@ describe('uploads', () => {
     expect(readdirSync(storageDir)).toHaveLength(5);
   });
 
-  it('only the author or an admin can upload or edit; predefined modules are read-only', async () => {
+  it('only the author or an admin can upload or edit; teachers cannot edit built-in modules', async () => {
     expect((await call('POST', `/api/admin/modules/${ids.module}/upload`, 'teacher2', { files: [{ name: 'n.txt', type: MIME.txt, data: Buffer.from('x') }] })).status).toBe(403);
     expect((await call('PUT', `/api/admin/modules/${ids.module}`, 'teacher2', { json: baseModule })).status).toBe(403);
-    expect((await call('PUT', `/api/admin/modules/${predefinedId}`, 'admin', { json: { ...baseModule, title: 'Renamed' } })).status).toBe(403);
+    expect((await call('PUT', `/api/admin/modules/${predefinedId}`, 'teacher', { json: { ...baseModule, title: 'Renamed' } })).status).toBe(403);
     expect((await call('GET', `/api/admin/modules/${ids.module}`, 'teacher2')).status).toBe(200); // any manager may view
   });
 });
@@ -538,4 +538,37 @@ describe('authored modules survive their author and curriculum reseeds', () => {
     expect((await call('PUT', `/api/admin/modules/${modId}`, 'admin', { json: { ...baseModule, title: 'Orphaned But Kept', content: 'Adopted by admin.' } })).status).toBe(200);
     expect((await call('PUT', `/api/admin/modules/${modId}`, 'teacher', { json: { ...baseModule, title: 'Orphaned But Kept', content: 'x' } })).status).toBe(403);
   }, 60_000);
+});
+
+
+describe('admin built-in module management', () => {
+  it('edits lessons in place, rejects invalid lesson sets, and archives without losing progress', async () => {
+    const mod = await db.module.create({
+      data: {
+        name: 'Editable curriculum', activeTitleKey: 'editable curriculum', description: 'Built-in',
+        category: 'Web Security', difficulty: 'Easy', duration: 20, type: 'lesson', content: {}, order: 900,
+        lessons: { create: { title: 'Original lesson', content: 'Original content', type: 'theory', order: 1 } },
+      }, include: { lessons: true },
+    });
+    const lesson = mod.lessons[0];
+    await db.lessonProgress.create({ data: { userId: ids.student, lessonId: lesson.id } });
+    const path = `/api/admin/modules/${mod.id}`;
+    const input = { ...baseModule, title: 'Updated curriculum', lessons: [{ id: lesson.id, title: 'Updated lesson', content: 'Updated built-in guidance' }] };
+    expect((await call('GET', path, 'admin')).body.data.canManage).toBe(true);
+    expect((await call('GET', path, 'teacher')).body.data.canManage).toBe(false);
+    expect((await call('PUT', path, 'teacher', { json: input })).status).toBe(403);
+    expect((await call('PUT', path, 'admin', { json: { ...input, lessons: [{ ...input.lessons[0], id: 'foreign-lesson' }] } })).status).toBe(400);
+    expect((await call('PUT', path, 'admin', { json: { ...input, lessons: [] } })).status).toBe(400);
+    const edited = await call('PUT', path, 'admin', { json: input });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.lessons[0]).toMatchObject(input.lessons[0]);
+    const student = await call('GET', `/api/modules/${mod.id}`, 'student');
+    expect(student.body.data.lessons[0]).toMatchObject({ id: lesson.id, content: 'Updated built-in guidance', completed: true });
+    expect((await call('DELETE', path, 'teacher', { json: { confirmName: input.title } })).status).toBe(403);
+    expect((await call('DELETE', path, 'admin', { json: { confirmName: 'wrong' } })).status).toBe(400);
+    expect((await call('DELETE', path, 'admin', { json: { confirmName: input.title } })).body.data.status).toBe('ARCHIVED');
+    expect((await call('GET', `/api/modules/${mod.id}`, 'student')).status).toBe(404);
+    expect(await db.lessonProgress.count({ where: { lessonId: lesson.id } })).toBe(1);
+    expect((await call('PUT', path, 'admin', { json: input })).status).toBe(409);
+  });
 });

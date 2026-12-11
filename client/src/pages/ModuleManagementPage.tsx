@@ -209,11 +209,11 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
                       <IconButton label={`View ${m.name}`} onClick={() => setViewing(m.id)}><Eye size={15} /></IconButton>
                       {m.canManage && m.status !== 'ARCHIVED' && (
                         <>
-                          <IconButton label={`Edit ${m.name}`} onClick={() => onEdit(m.id)}><Pencil size={15} /></IconButton>
+                          <IconButton label={`Edit ${m.name}`} onClick={() => onEdit(m.id)}><Pencil size={15} /> Edit</IconButton>
                           {m.status === 'PUBLISHED'
                             ? <IconButton label={`Unpublish ${m.name}`} busy={busyId === m.id} onClick={() => act(m, 'unpublish')}><EyeOff size={15} /></IconButton>
                             : <IconButton label={`Publish ${m.name}`} busy={busyId === m.id} onClick={() => act(m, 'publish')}><Send size={15} /></IconButton>}
-                          <IconButton label={`Delete ${m.name}`} danger onClick={() => setArchiving(m)}><Trash2 size={15} /></IconButton>
+                          <IconButton label={`Delete ${m.name}`} danger onClick={() => setArchiving(m)}><Trash2 size={15} /> Delete</IconButton>
                         </>
                       )}
                     </div>
@@ -242,7 +242,7 @@ const ModuleList: React.FC<{ onCreate: () => void; onEdit: (id: string) => void;
 
 const IconButton: React.FC<{ label: string; onClick: () => void; children: React.ReactNode; danger?: boolean; busy?: boolean }> = ({ label, onClick, children, danger, busy }) => (
   <button onClick={onClick} disabled={busy} aria-label={label} title={label.split(' ')[0]}
-    className={`p-2 rounded-lg border border-transparent transition-colors disabled:opacity-50 ${danger ? 'text-red-400 hover:bg-red-500/10 hover:border-red-500/30' : 'text-gray-300 hover:bg-white/10 hover:border-cyber-border'}`}>
+    className={`inline-flex items-center gap-1.5 p-2 rounded-lg border border-transparent transition-colors disabled:opacity-50 ${danger ? 'text-red-400 hover:bg-red-500/10 hover:border-red-500/30' : 'text-gray-300 hover:bg-white/10 hover:border-cyber-border'}`}>
     {busy ? <Loader2 size={15} className="animate-spin" /> : children}
   </button>
 );
@@ -416,11 +416,12 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [lessons, setLessons] = useState<NonNullable<ModuleFormInput['lessons']>>([]);
 
   useEffect(() => {
     if (!initialId) return;
     adminModuleApi.get(initialId)
-      .then((m) => { setMod(m); setForm(formFrom(m)); })
+      .then((m) => { setMod(m); setForm(formFrom(m)); setLessons(m.lessons.map((l) => ({ id: l.id, title: l.title, content: l.content ?? '' }))); })
       .catch((err) => setError(errorText(err)))
       .finally(() => setLoading(false));
   }, [initialId]);
@@ -448,7 +449,7 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
         setId(saved.id);
         if (res.warnings?.length) setError({ message: res.warnings[0], details: res.warnings.slice(1) });
       } else {
-        saved = await adminModuleApi.update(id, toInput(form));
+        saved = await adminModuleApi.update(id, { ...toInput(form), ...(mod?.isPredefined ? { lessons } : {}) });
         if (publish && saved.status !== 'PUBLISHED') saved = await adminModuleApi.publish(id);
       }
       setMod(saved);
@@ -485,6 +486,7 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
       {error && <Notice kind="error" message={error.message} details={error.details} onClose={() => setError(null)} />}
       {notice && <Notice kind="ok" message={notice} onClose={() => setNotice(null)} />}
 
+      {mod?.isPredefined && <Notice kind="ok" message="You are editing built-in curriculum. Changes are visible to students when published. Running the curriculum reseed script will reset these changes." />}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6">
         <form className="glass-card border border-cyber-border bg-white/5 rounded-2xl p-6 space-y-5" onSubmit={(e) => { e.preventDefault(); saveDraft(); }}>
           <Field label="Module title" required><input value={form.title} onChange={set('title')} maxLength={120} className={inputClass} required /></Field>
@@ -503,10 +505,23 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
           <Field label="Learning objectives" required hint="One per line, e.g. “- Recognise phishing red flags”.">
             <textarea value={form.learningObjectives} onChange={set('learningObjectives')} rows={4} className={inputClass} required />
           </Field>
-          <Field label="Module content / learning material" required={!id || isPublished}
+          {mod?.isPredefined ? <section className="space-y-4">
+            <h2 className="font-semibold">Lessons</h2>
+            <p className="text-xs text-gray-400">Edit lessons in place. Learner progress is preserved.</p>
+            {lessons.map((lesson, index) => (
+              <div key={lesson.id} className="space-y-3 border border-cyber-border rounded-xl p-4">
+                <Field label={`Lesson ${index + 1} title`} required>
+                  <input value={lesson.title} maxLength={200} required className={inputClass} onChange={(e) => setLessons((items) => items.map((l) => l.id === lesson.id ? { ...l, title: e.target.value } : l))} />
+                </Field>
+                <Field label={`Lesson ${index + 1} content`} required>
+                  <textarea value={lesson.content} maxLength={200000} required rows={10} className={inputClass} onChange={(e) => setLessons((items) => items.map((l) => l.id === lesson.id ? { ...l, content: e.target.value } : l))} />
+                </Field>
+              </div>
+            ))}
+          </section> : <Field label="Module content / learning material" required={!id || isPublished}
             hint="Type the lesson here, upload documents, or both. Use “## Heading”, “- bullet” and **bold**. If a document's text can't be extracted, enter it here.">
             <textarea value={form.content} onChange={set('content')} rows={10} className={inputClass} />
-          </Field>
+          </Field>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Estimated learning time (minutes)"><input type="number" min={1} max={1000} value={form.estimatedTime} onChange={set('estimatedTime')} className={inputClass} /></Field>
             <Field label="Tags" hint="Comma-separated."><input value={form.tags} onChange={set('tags')} className={inputClass} /></Field>
@@ -532,7 +547,7 @@ const ModuleEditor: React.FC<{ id: string | null; onBack: (message?: string) => 
 
       {previewing && (
         <Modal title="Module preview" onClose={() => setPreviewing(false)} wide>
-          <ModulePreview moduleId={id ?? undefined} data={{ ...form, status: mod?.status, files: mod?.files ?? [] }} />
+          <ModulePreview moduleId={id ?? undefined} data={{ ...form, content: mod?.isPredefined ? lessons.map((l) => `## ${l.title}\n\n${l.content}`).join('\n\n') : form.content, status: mod?.status, files: mod?.files ?? [] }} />
           <div className="flex flex-wrap justify-end gap-3 pt-6 mt-6 border-t border-cyber-border">
             <button onClick={async () => { setPreviewing(false); await saveDraft(); }} disabled={!!saving} className={`${btn} border border-gray-600 text-gray-200 hover:text-white`}>{isPublished ? 'Save changes' : 'Save as Draft'}</button>
             {!isPublished && <button onClick={async () => { setPreviewing(false); await publish(); }} disabled={!!saving} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white`}><Send size={15} /> Publish Module</button>}

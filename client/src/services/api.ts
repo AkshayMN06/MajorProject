@@ -232,6 +232,7 @@ export interface ManagedModuleFile extends ModuleMaterial {
 }
 
 export interface ManagedModuleDetail extends ManagedModule {
+  lessons: Array<{ id: string; title: string; content: string | null; order: number }>;
   learningObjectives: string | null;
   content: string | null; // null for predefined modules (multi-lesson curriculum)
   thumbnailUrl: string | null;
@@ -241,6 +242,7 @@ export interface ManagedModuleDetail extends ManagedModule {
 }
 
 export interface ModuleFormInput {
+  lessons?: Array<{ id: string; title: string; content: string }>;
   title: string;
   description: string;
   category: string;
